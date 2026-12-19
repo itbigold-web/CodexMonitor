@@ -43,10 +43,21 @@ struct Repository: Equatable {
     }
 }
 
+struct ResetLabels: Equatable {
+    let five, week, fiveDetail, weekDetail: String
+    init(_ times: Resets = Resets(), now: Date = Date()) {
+        five = Resets.display(times.fiveHour, now: now)
+        week = Resets.display(times.weekly, now: now)
+        fiveDetail = Resets.display(times.fiveHour, now: now, detail: true)
+        weekDetail = Resets.display(times.weekly, now: now, detail: true)
+    }
+}
+
 struct Snapshot: Equatable {
     var sessions = [Session]()
     var selected: Session?
     var usage = Usage()
+    var resets = ResetLabels()
     var repo: Repository?
     var notice: String?
     var summaries = [String: Usage]()
@@ -101,6 +112,19 @@ final class Reader {
             } else {
                 s.notice = pin != nil ? "锁定的会话不可用，请恢复自动跟随" :
                     (routes.isEmpty ? "无法读取桌面端会话，请手动选择" : "请打开本地 Codex 会话，或从列表选择")
+            }
+            // Pinning an old thread should not replace the active account's reset times.
+            if let active = sessions.first(where: { $0.id == auto }) ?? s.selected {
+                let owner = active.account
+                let recent = owner.isEmpty ? nil : sessions.first { !$0.archived && $0.account == owner }
+                var latest = Resets()
+                var candidates = [active]
+                if let recent, recent.id != active.id { candidates.append(recent) }
+                for candidate in candidates {
+                    let data = candidate.id == s.selected?.id ? s.usage : usage(candidate)
+                    if let data, data.resets.observed >= latest.observed { latest = data.resets }
+                }
+                s.resets = ResetLabels(latest)
             }
             if history {
                 // Keep the active view responsive even with hundreds of large histories.

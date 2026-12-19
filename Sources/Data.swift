@@ -9,6 +9,7 @@ struct Session: Equatable, Identifiable {
     let model: String
     let modified: Int
     let archived: Bool
+    var account = ""
     var project: String { URL(fileURLWithPath: cwd).lastPathComponent }
 }
 
@@ -86,14 +87,17 @@ struct Store {
         self.root = root
     }
     func sessions() throws -> [Session] {
+        let file = root.appendingPathComponent("state_5.sqlite")
+        let columns = try rows(file, "PRAGMA table_info(threads)")
+        let account = columns.contains { $0[1] == "creator_account_id" } ? "creator_account_id" : "NULL"
         let sql = """
-        SELECT id,coalesce(nullif(name,''),substr(title,1,64)),cwd,rollout_path,model,updated_at,archived
+        SELECT id,coalesce(nullif(name,''),substr(title,1,64)),cwd,rollout_path,model,updated_at,archived,\(account)
         FROM threads WHERE source NOT LIKE '%subagent%' AND (has_user_event=1 OR source='vscode')
         ORDER BY archived,updated_at DESC
         """
-        return try rows(root.appendingPathComponent("state_5.sqlite"), sql).map { row in
+        return try rows(file, sql).map { row in
             Session(id: row[0], name: row[1].isEmpty ? "新会话" : row[1], cwd: row[2],
-                    path: row[3], model: row[4], modified: Int(row[5]) ?? 0, archived: row[6] == "1")
+                    path: row[3], model: row[4], modified: Int(row[5]) ?? 0, archived: row[6] == "1", account: row[7])
         }
     }
     func routes() throws -> [Route] {
@@ -117,7 +121,42 @@ struct Store {
     }
 }
 
+struct Resets: Equatable {
+    var fiveHour: Date?
+    var weekly: Date?
+    var observed = ""
+
+    // Codex emits quota-only token_count events with an empty info field.
+    static func parse(_ limits: [String: Any], observed: String) -> Resets? {
+        let id = limits["limit_id"] as? String ?? "codex"
+        guard id == "codex" else { return nil }
+        var resets = Resets(observed: observed)
+        var recognized = false
+        for key in ["primary", "secondary"] {
+            guard let window = limits[key] as? [String: Any],
+                  let minutes = window["window_minutes"] as? Int, minutes == 300 || minutes == 10080 else { continue }
+            recognized = true
+            guard let seconds = window["resets_at"] as? Int, seconds > 0, seconds < 100_000_000_000 else { continue }
+            let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+            if minutes == 300 { resets.fiveHour = date } else { resets.weekly = date }
+        }
+        return recognized ? resets : nil
+    }
+
+    static func display(_ date: Date?, now: Date = Date(), detail: Bool = false,
+                        zone: TimeZone = .autoupdatingCurrent) -> String {
+        guard let date else { return "—" }
+        guard date > now else { return "待更新" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = detail ? "yyyy-MM-dd HH:mm:ss" : "MM/dd HH:mm"
+        return formatter.string(from: date)
+    }
+}
+
 struct Usage: Equatable {
+    var resets = Resets()
     var context: Int?
     var window: Int?
     var input = 0, cached = 0, output = 0, compactions = 0
@@ -139,7 +178,12 @@ struct Usage: Equatable {
             return
         }
         guard row["type"] as? String == "event_msg", let payload = row["payload"] as? Object,
-              payload["type"] as? String == "token_count", let info = payload["info"] as? Object,
+              payload["type"] as? String == "token_count" else { return }
+        if let limits = payload["rate_limits"] as? Object,
+           let record = Resets.parse(limits, observed: row["timestamp"] as? String ?? "") {
+            resets = record
+        }
+        guard let info = payload["info"] as? Object,
               let total = info["total_token_usage"] as? Object,
               let last = info["last_token_usage"] as? Object,
               let tokens = last["total_tokens"] as? Int, let count = total["input_tokens"] as? Int else { return }

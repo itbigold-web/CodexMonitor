@@ -96,7 +96,7 @@ struct Overview: View {
                     Text(s.selected?.name ?? "等待本地会话").font(.system(size: 16, weight: .semibold)).lineLimit(1)
                     HStack(spacing: 6) {
                         Image(systemName: "folder")
-                        Text(s.selected?.project ?? "—").lineLimit(1).truncationMode(.middle)
+                        Text(s.selected?.project ?? "—").fixedSize(horizontal: false, vertical: true)
                         if let name = s.selected?.model, !name.isEmpty {
                             Text("·")
                             Text(name).lineLimit(1)
@@ -128,6 +128,9 @@ struct Overview: View {
                 item("arrow.up.right", "输出 Token", countText(u.measured ? u.output : nil))
                 item("arrow.down.right.and.arrow.up.left", "上下文压缩", u.measured ? "\(u.compactions) 次" : "—")
                 Divider()
+                item("clock", "5 小时额度重置", s.resets.fiveDetail)
+                item("calendar", "每周额度重置", s.resets.weekDetail)
+                Divider()
                 if let git = s.repo {
                     item("arrow.triangle.branch", "当前分支", git.branch)
                     let sync = git.ahead.map { "↑ \($0)    ↓ \(git.behind ?? 0)" } ?? "无上游"
@@ -144,7 +147,7 @@ struct Overview: View {
             Image(systemName: icon).frame(width: 16).foregroundStyle(.secondary)
             Text(label).foregroundStyle(.secondary).fixedSize()
             Spacer()
-            Text(value).lineLimit(1).truncationMode(.middle).monospacedDigit().help(value)
+            Text(value).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.trailing).monospacedDigit().textSelection(.enabled).help(value)
         }.font(.system(size: 12))
     }
 }
@@ -241,7 +244,7 @@ struct Dashboard: View {
                 switch model.page {
                 case 1: History(model: model)
                 case 2: Preferences(model: model)
-                default: Overview(model: model)
+                default: ScrollView { Overview(model: model).padding(.trailing, 3) }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider()
@@ -251,32 +254,84 @@ struct Dashboard: View {
                 Spacer()
                 Button("退出 Codex Monitor") { NSApp.terminate(nil) }.buttonStyle(.plain)
             }.font(.caption).foregroundStyle(.secondary)
-        }.padding(18).frame(width: 382, height: 508)
+        }.padding(18).frame(width: 392, height: 584)
     }
 }
 
 struct Strip: View {
     @ObservedObject var model: Model
+    static let width: CGFloat = 442
+    private let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+
+    func project(_ s: Snapshot) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: model.pin == nil ? "waveform.path.ecg" : "pin.fill").foregroundStyle(jade)
+            Text(verbatim: s.selected?.project ?? "Codex Monitor")
+                .fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    func branch(_ repo: Repository) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+            Text(verbatim: repo.branch).fixedSize(horizontal: false, vertical: true)
+            if repo.changes > 0 {
+                Text("● \(repo.changes)").font(.caption).foregroundStyle(.orange).fixedSize()
+            }
+        }
+    }
+
+    func reset(_ name: String, _ time: String) -> some View {
+        HStack(spacing: 5) {
+            Text(name).foregroundStyle(.secondary)
+            Text(time)
+        }.fixedSize()
+    }
+
     var body: some View {
         let s = model.snapshot
         Button { model.show() } label: {
-            HStack(spacing: 9) {
-                Image(systemName: model.pin == nil ? "waveform.path.ecg" : "pin.fill").foregroundStyle(jade)
-                Text(s.selected?.project ?? "Codex Monitor").fontWeight(.medium).truncationMode(.middle)
-                if let git = s.repo {
-                    Divider().frame(height: 13)
-                    Label(git.branch, systemImage: "arrow.triangle.branch").truncationMode(.middle)
-                    if git.changes > 0 { Text("● \(git.changes)").foregroundStyle(.orange).fixedSize() }
+            VStack(alignment: .leading, spacing: 6) {
+                if let repo = s.repo {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            project(s)
+                            Divider().frame(height: 12)
+                            branch(repo)
+                        }.fixedSize()
+                        VStack(alignment: .leading, spacing: 4) {
+                            project(s)
+                            branch(repo)
+                        }
+                    }
+                } else {
+                    project(s)
                 }
-                Spacer(minLength: 0)
-                Label(percent(s.usage.contextRatio), systemImage: "circle.dotted")
-                    .foregroundStyle(contextColor(s.usage.contextRatio)).fixedSize()
-                Label(percent(s.usage.hitRatio), systemImage: "bolt.fill").foregroundStyle(violet).fixedSize()
-            }.lineLimit(1).contentShape(Rectangle())
+                HStack(spacing: 8) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "circle.dotted")
+                        Text(percent(s.usage.contextRatio))
+                    }.foregroundStyle(contextColor(s.usage.contextRatio)).fixedSize()
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                        Text(percent(s.usage.hitRatio))
+                    }.foregroundStyle(violet).fixedSize()
+                    Spacer(minLength: 0)
+                    Divider().frame(height: 12)
+                    Spacer(minLength: 0)
+                    reset("5h 重置", s.resets.five)
+                    Spacer(minLength: 0)
+                    reset("周重置", s.resets.week)
+                }.font(.system(size: 11, weight: .medium)).monospacedDigit()
+            }.font(.system(size: 12, weight: .medium))
+                .lineLimit(nil).multilineTextAlignment(.leading)
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .frame(width: Self.width - 2, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium)).monospacedDigit()
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1)).padding(1)
+            .background(.regularMaterial, in: shape)
+            .overlay(shape.stroke(Color.primary.opacity(0.13), lineWidth: 1)).padding(1)
+            .fixedSize()
     }
 }

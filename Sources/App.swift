@@ -57,10 +57,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
     var screens: [CGRect] { NSScreen.screens.map { $0.visibleFrame } }
     let defaults = UserDefaults.standard
     let popover = NSPopover()
-    let bar = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 33),
+    let bar = NSPanel(contentRect: NSRect(x: 0, y: 0, width: Strip.width, height: 56),
                       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     var pending = false
-    var shortWidth: CGFloat { model.snapshot.repo == nil ? 274 : 406 }
+    private var measuredNames: [String]?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let id = Bundle.main.bundleIdentifier ?? "local.codexmonitor.app"
@@ -137,8 +137,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPop
     }
     func updateUI() {
         guard input.drag == nil, !popover.isShown else { return }
-        if bar.frame.width != shortWidth {
-            bar.setContentSize(NSSize(width: shortWidth, height: 33))
+        let s = model.snapshot
+        let names = [s.selected?.project ?? "", s.repo?.branch ?? "", String(s.repo?.changes ?? 0), model.pin ?? ""]
+        if measuredNames != names {
+            let size = NSHostingView(rootView: Strip(model: model)).fittingSize
+            bar.setContentSize(NSSize(width: ceil(size.width), height: ceil(size.height)))
+            measuredNames = names
         }
         track()
     }

@@ -7,7 +7,8 @@ func preview() {
     let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     let container = NSView(frame: CGRect(origin: .zero, size: frame.size))
     panel.contentView = container
-    let view = NSHostingView(rootView: Strip(model: Model()))
+    let model = Model()
+    let view = NSHostingView(rootView: Strip(model: model))
     view.sizingOptions = []
     let input = BarInput()
     for child in [view as NSView, input] {
@@ -23,10 +24,17 @@ func preview() {
                            timestamp: 0, windowNumber: panel.windowNumber, context: nil,
                            eventNumber: 0, clickCount: 1, pressure: 1)!
     }
-    for width in [CGFloat(274),406] {
-        panel.setContentSize(NSSize(width: width, height: 33))
+    var previous: CGFloat = 0
+    for name in ["main", "feature/" + String(repeating: "long-branch-", count: 12)] {
+        model.snapshot.repo = Repository(branch: name, changes: 1)
+        let measured = NSHostingView(rootView: Strip(model: model)).fittingSize
+        print("Strip size", measured)
+        precondition(measured.width == Strip.width && measured.height > previous)
+        previous = measured.height
+        panel.setContentSize(measured)
+        let width = measured.width
         for x in [CGFloat(12),width/2,width-18] {
-            precondition(container.hitTest(NSPoint(x:x,y:16)) === input)
+            precondition(container.hitTest(NSPoint(x:x,y:measured.height-5)) === input)
             let start = panel.frame.origin
             input.mouseDown(with: event(.leftMouseDown, x, 16))
             input.mouseDragged(with: event(.leftMouseDragged, x+1, 16))
@@ -39,7 +47,7 @@ func preview() {
         }
     }
     precondition(clicks == 6 && drops == 6)
-    print("PASS  AppKit hit testing, click and drag from left, center and right at both widths")
+    print("PASS  AppKit hit testing, click and drag from left, center and right at both heights")
     let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "local.codexmonitor.app")
     for app in apps {
         let version = app.bundleURL.flatMap { Bundle(url: $0) }?.object(forInfoDictionaryKey: "CFBundleShortVersionString")
