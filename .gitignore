@@ -1,0 +1,9 @@
+.build/
+.DS_Store
+*.app/
+*.zip
+*.xcuserstate
+xcuserdata/
+.env*
+*.sqlite*
+*.jsonl
