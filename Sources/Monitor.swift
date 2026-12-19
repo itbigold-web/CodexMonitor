@@ -45,7 +45,14 @@ struct Repository: Equatable {
 
 struct ResetLabels: Equatable {
     let five, week, fiveDetail, weekDetail: String
+    let fiveRemaining, weekRemaining: Int?
     init(_ times: Resets = Resets(), now: Date = Date()) {
+        func remaining(_ used: Double?, until reset: Date?) -> Int? {
+            guard let used, used.isFinite, let reset, reset > now else { return nil }
+            return Int(min(100, max(0, 100 - used)).rounded())
+        }
+        fiveRemaining = remaining(times.fiveUsed, until: times.fiveHour)
+        weekRemaining = remaining(times.weekUsed, until: times.weekly)
         five = Resets.display(times.fiveHour, now: now)
         week = Resets.display(times.weekly, now: now)
         fiveDetail = Resets.display(times.fiveHour, now: now, detail: true)

@@ -59,7 +59,7 @@ import Foundation
         precondition(Repository.parse("") == nil)
         var events = Usage()
         events.consume(data)
-        events.consume(Data(#"{"type":"event_msg","timestamp":"2026-01-01T00:00:00Z","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","secondary":{"window_minutes":300,"resets_at":3600},"primary":{"window_minutes":10080,"resets_at":604800}}}}"#.utf8))
+        events.consume(Data(#"{"type":"event_msg","timestamp":"2026-01-01T00:00:00Z","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","secondary":{"window_minutes":300,"used_percent":67.0,"resets_at":3600},"primary":{"window_minutes":10080,"used_percent":23,"resets_at":604800}}}}"#.utf8))
         let epoch = Date(timeIntervalSince1970: 0)
         let zone = TimeZone(secondsFromGMT: 28800)!
         precondition(events.resets.fiveHour == epoch.addingTimeInterval(3600))
@@ -68,10 +68,21 @@ import Foundation
         precondition(Resets.display(events.resets.weekly, now: epoch, detail: true, zone: zone) == "1970-01-08 08:00:00")
         precondition(Resets.display(events.resets.weekly, now: epoch.addingTimeInterval(604800)) == "待更新")
         precondition(Resets.display(nil) == "—")
+        let fresh = ResetLabels(events.resets, now: epoch)
+        precondition(fresh.fiveRemaining == 33 && fresh.weekRemaining == 77)
+        let expired = ResetLabels(events.resets, now: epoch.addingTimeInterval(3600))
+        precondition(expired.fiveRemaining == nil && expired.weekRemaining == 77)
+        precondition(ResetLabels().fiveRemaining == nil && ResetLabels().weekRemaining == nil)
+        let extremes = Resets.parse(["primary": ["window_minutes":300, "used_percent":-1, "resets_at":3600],
+                                     "secondary": ["window_minutes":10080, "used_percent":103, "resets_at":604800]], observed: "")!
+        let limits = ResetLabels(extremes, now: epoch)
+        precondition(limits.fiveRemaining == 100 && limits.weekRemaining == 0)
+        print("PASS  quota remaining, reversed windows, expiry, unknown limits, 0–100 bounds")
         events.consume(Data(#"{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"other","primary":{"window_minutes":300,"resets_at":500}}}}"#.utf8))
         precondition(events.resets.fiveHour == epoch.addingTimeInterval(3600) && events.context == 300)
         let partial = Resets.parse(["primary": ["window_minutes":300, "resets_at": 1234]], observed:"")
         precondition(partial?.fiveHour != nil && partial?.weekly == nil)
+        precondition(ResetLabels(partial!, now: epoch).fiveRemaining == nil)
         print("PASS  quota windows, quota-only events, expiry, time zone, missing values")
         let neutral = Usage()
         precondition(neutral.contextRatio == nil && neutral.hitRatio == nil)
@@ -93,6 +104,7 @@ import Foundation
             let s = reader.poll(pin: nil)
             print("local sessions", s.sessions.count, "selected matches running thread", s.selected?.id == ProcessInfo.processInfo.environment["CODEX_THREAD_ID"], "context",percent(s.usage.contextRatio), "cache",percent(s.usage.hitRatio))
             guard s.selected != nil, s.usage.measured else { throw MonitorError.unavailable(s.notice ?? "No usage") }
+            print("remaining 5h/week", s.resets.fiveRemaining as Any, s.resets.weekRemaining as Any)
             print("local resets", s.resets.fiveDetail, s.resets.weekDetail)
             let pinned = reader.poll(pin: s.sessions.first(where: { $0.id != s.selected?.id })?.id)
             print("manual selection",pinned.selected != s.selected, "auto follow restored",reader.poll(pin: nil).selected == s.selected)

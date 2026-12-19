@@ -124,6 +124,8 @@ struct Store {
 struct Resets: Equatable {
     var fiveHour: Date?
     var weekly: Date?
+    var fiveUsed: Double?
+    var weekUsed: Double?
     var observed = ""
 
     // Codex emits quota-only token_count events with an empty info field.
@@ -138,7 +140,14 @@ struct Resets: Equatable {
             recognized = true
             guard let seconds = window["resets_at"] as? Int, seconds > 0, seconds < 100_000_000_000 else { continue }
             let date = Date(timeIntervalSince1970: TimeInterval(seconds))
-            if minutes == 300 { resets.fiveHour = date } else { resets.weekly = date }
+            let used = (window["used_percent"] as? NSNumber)?.doubleValue
+            if minutes == 300 {
+                resets.fiveHour = date
+                resets.fiveUsed = used
+            } else {
+                resets.weekly = date
+                resets.weekUsed = used
+            }
         }
         return recognized ? resets : nil
     }

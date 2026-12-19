@@ -281,10 +281,13 @@ struct Strip: View {
         }
     }
 
-    func reset(_ name: String, _ time: String) -> some View {
+    func quota(_ name: String, remaining: Int?, reset: String, color: Color) -> some View {
         HStack(spacing: 5) {
-            Text(name).foregroundStyle(.secondary)
-            Text(time)
+            Text(name)
+            Text(remaining.map { "\($0)%" } ?? "—")
+                .font(.system(size: 12, weight: .bold)).monospacedDigit()
+                .foregroundStyle(remaining == nil ? Color.secondary : color)
+            Text(reset == "待更新" ? reset : "重置 " + reset).foregroundStyle(.secondary)
         }.fixedSize()
     }
 
@@ -307,21 +310,12 @@ struct Strip: View {
                 } else {
                     project(s)
                 }
-                HStack(spacing: 8) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "circle.dotted")
-                        Text(percent(s.usage.contextRatio))
-                    }.foregroundStyle(contextColor(s.usage.contextRatio)).fixedSize()
-                    HStack(spacing: 4) {
-                        Image(systemName: "bolt.fill")
-                        Text(percent(s.usage.hitRatio))
-                    }.foregroundStyle(violet).fixedSize()
-                    Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    quota("5 小时剩余", remaining: s.resets.fiveRemaining, reset: s.resets.five, color: jade)
+                    Spacer(minLength: 4)
                     Divider().frame(height: 12)
-                    Spacer(minLength: 0)
-                    reset("5h 重置", s.resets.five)
-                    Spacer(minLength: 0)
-                    reset("周重置", s.resets.week)
+                    Spacer(minLength: 4)
+                    quota("周剩余", remaining: s.resets.weekRemaining, reset: s.resets.week, color: violet)
                 }.font(.system(size: 11, weight: .medium)).monospacedDigit()
             }.font(.system(size: 12, weight: .medium))
                 .lineLimit(nil).multilineTextAlignment(.leading)

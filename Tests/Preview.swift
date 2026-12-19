@@ -10,7 +10,7 @@ func preview() {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = .current
     let demo = ResetLabels(Resets(fiveHour: cal.date(from: DateComponents(year: 2026, month: 8, day: 8, hour: 18, minute: 30)),
-                                 weekly: cal.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 9, minute: 24))), now: .distantPast)
+                                 weekly: cal.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 9, minute: 24)), fiveUsed: 37, weekUsed: 18), now: .distantPast)
     m.snapshot = Snapshot(sessions: [a,b], selected: a, usage: u, resets: demo, repo: git, summaries: [a.id: u, b.id: u])
     func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat, dark: Bool = false) {
         let rect = NSRect(x: 0, y: 0, width: width, height: height)

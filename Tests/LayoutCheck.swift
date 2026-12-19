@@ -8,7 +8,7 @@ import AppKit
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = .current
         let demo = ResetLabels(Resets(fiveHour: cal.date(from: DateComponents(year: 2026, month: 8, day: 8, hour: 18, minute: 30)),
-                                     weekly: cal.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 9, minute: 24))), now: .distantPast)
+                                     weekly: cal.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 9, minute: 24)), fiveUsed: 37, weekUsed: 18), now: .distantPast)
         m.snapshot = Snapshot(sessions: [a], selected: a, usage: u, resets: demo, repo: Repository(branch: "feature/search-filter-improvements", changes: 3, ahead: 2, behind: 0), summaries: [a.id: u])
         @MainActor func draw<V:View>(_ v: V, _ file: String) throws -> Int {
             let r = ImageRenderer(content: v.background(Color.white).environment(\.colorScheme,.light))
@@ -21,6 +21,10 @@ import AppKit
         }
         _ = try draw(Overview(model:m).padding(18).frame(width:392), "sample")
         let base = try draw(Strip(model:m), "bar")
+        m.snapshot.resets = ResetLabels(Resets(fiveHour: .distantFuture, weekly: .distantFuture, fiveUsed: 0, weekUsed: 0))
+        let full = try draw(Strip(model:m), "bar-full")
+        precondition(full == base)
+        m.snapshot.resets = demo
         m.snapshot.repo?.branch = "feature/checkout-flow-update-with-order-confirmation-and-loyalty-program-refactor"
         let long = try draw(Strip(model:m), "bar-long")
         m.snapshot.repo?.branch = "feature/" + String(repeating: "x", count: 190) + "_end"
